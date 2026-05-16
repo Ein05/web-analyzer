@@ -1,0 +1,156 @@
+
+# ============================================================
+# PIPELINE RULES — Web Data Analysis AI System
+# ============================================================
+# Mô tả: Định nghĩa các quy tắc điều phối, giới hạn và hành vi
+#         của toàn bộ hệ thống pipeline phân tích trang web.
+# ============================================================
+
+version: "1.0"
+pipeline_name: "WebAnalyzerPipeline"
+
+# ─── 1. INPUT VALIDATION RULES ───────────────────────────────
+input_rules:
+  url_validation:
+    - name: "must_be_valid_url"
+      pattern: "^https?://.+"
+      error_message: "URL phải bắt đầu bằng http:// hoặc https://"
+
+    - name: "no_localhost"
+      forbidden_patterns: ["localhost", "127.0.0.1", "0.0.0.0"]
+      error_message: "Không chấp nhận địa chỉ nội bộ (localhost)"
+
+    - name: "max_url_length"
+      max_length: 2048
+      error_message: "URL quá dài (tối đa 2048 ký tự)"
+
+  allowed_content_types:
+    - "text/html"
+    - "application/xhtml+xml"
+  reject_content_types:
+    - "application/pdf"
+    - "image/*"
+    - "video/*"
+
+# ─── 2. SCRAPER RULES ────────────────────────────────────────
+scraper_rules:
+  timeout_seconds: 15
+  max_retries: 3
+  retry_delay_seconds: 2
+  follow_redirects: true
+  max_redirects: 5
+  
+  request_headers:
+    User-Agent: "WebAnalyzerBot/1.0 (Educational Purpose)"
+    Accept-Language: "vi,en;q=0.9"
+
+  robots_txt:
+    respect: true          # Luôn tôn trọng robots.txt
+    disallow_override: false
+
+  rate_limit:
+    requests_per_minute: 10
+    cooldown_on_429: true  # Dừng lại nếu bị rate-limit
+
+  extraction_targets:
+    - "title"
+    - "meta_description"
+    - "headings"           # h1..h6
+    - "paragraphs"
+    - "links"
+    - "images"
+    - "word_count"
+    - "language"
+    - "social_tags"        # og:, twitter:
+    - "structured_data"    # JSON-LD, schema.org
+
+# ─── 3. ANALYZER RULES ───────────────────────────────────────
+analyzer_rules:
+  text_analysis:
+    min_words_for_sentiment: 20
+    language_detection: true
+    readability_metrics:
+      - "flesch_kincaid"
+      - "word_frequency"
+
+  seo_scoring:
+    weights:
+      title_present: 10
+      meta_description_present: 10
+      h1_present: 10
+      https_used: 15
+      canonical_tag: 5
+      og_tags: 10
+      structured_data: 10
+      image_alt_text: 10
+      internal_links_count: 10
+      page_load_speed: 10
+    grade_thresholds:
+      A: 85
+      B: 70
+      C: 55
+      D: 40
+      F: 0
+
+  performance_heuristics:
+    heavy_image_threshold_kb: 500
+    too_many_links_threshold: 200
+
+# ─── 4. VISUALIZER RULES ─────────────────────────────────────
+visualizer_rules:
+  output_format: "html"      # Xuất báo cáo dạng HTML
+  chart_library: "plotly"    # Dùng Plotly (miễn phí, offline)
+  color_theme: "dark"        # dark | light | auto
+  
+  sections:
+    - id: "overview"
+      title: "Tổng quan trang web"
+      charts: ["metadata_card", "seo_score_gauge"]
+
+    - id: "content"
+      title: "Phân tích nội dung"
+      charts: ["word_count_bar", "top_keywords_bar", "heading_structure_tree"]
+
+    - id: "links"
+      title: "Phân tích liên kết"
+      charts: ["link_distribution_pie", "internal_vs_external_bar"]
+
+    - id: "seo"
+      title: "Điểm SEO chi tiết"
+      charts: ["seo_radar_chart", "checklist_table"]
+
+    - id: "images"
+      title: "Phân tích hình ảnh"
+      charts: ["image_count_card", "alt_text_coverage_donut"]
+
+  export_options:
+    - "html"
+    - "json"
+
+# ─── 5. ORCHESTRATOR RULES ───────────────────────────────────
+orchestrator_rules:
+  execution_order:
+    - "input_validator"
+    - "scraper_agent"
+    - "analyzer_agent"
+    - "visualizer_agent"
+
+  on_agent_failure:
+    scraper_agent: "abort"      # Lỗi scrape → dừng toàn bộ
+    analyzer_agent: "partial"   # Lỗi phân tích → vẫn xuất những gì có được
+    visualizer_agent: "retry"   # Lỗi visualize → thử lại 1 lần
+
+  max_pipeline_duration_seconds: 60
+  cache_results: true
+  cache_ttl_minutes: 30
+
+# ─── 6. SECURITY RULES ───────────────────────────────────────
+security_rules:
+  sanitize_html_output: true
+  block_ssrf_ips:             # Chặn SSRF attack
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+    - "169.254.0.0/16"
+  max_response_size_mb: 10
+  no_credential_in_url: true  # Không cho phép user:pass trong URL
